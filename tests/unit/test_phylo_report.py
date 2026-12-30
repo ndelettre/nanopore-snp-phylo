@@ -161,6 +161,43 @@ def test_qc_table_affiche_les_positions_alignees(phylo):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# R10 — échappement HTML
+# ─────────────────────────────────────────────────────────────────────────────
+
+HOSTILE = "bc<b>01</b> & Cie"
+
+
+def test_esc_echappe_chevrons_et_esperluette(phylo):
+    echappe = phylo.esc(HOSTILE)
+    assert "<b>" not in echappe
+    assert "&lt;b&gt;" in echappe and "&amp;" in echappe
+
+
+def test_qc_table_echappe_le_nom_de_souche(phylo):
+    html = phylo.build_qc_table([HOSTILE], {HOSTILE: CONFORME},
+                                {HOSTILE: CONFORME_CK}, n_samples=1)
+    assert "<b>01</b>" not in html
+    assert "&lt;b&gt;" in html
+
+
+def test_kraken_table_echappe_nom_et_espece(phylo):
+    html = phylo.build_kraken_table(
+        [HOSTILE], {HOSTILE: [("Escherichia <i>coli</i> & al.", 98.0)]})
+    assert "<i>coli</i>" not in html
+    assert "&lt;i&gt;" in html
+
+
+def test_mlst_table_echappe_schema_st_et_alleles(phylo):
+    html = phylo.build_mlst_table(
+        [HOSTILE],
+        {HOSTILE: {"scheme": "cdiff<x>", "st": "11<y>",
+                   "alleles": {"adk<z>": "1<w>"}}})
+    for brut in ("<x>", "<y>", "<z>", "<w>"):
+        assert brut not in html
+    assert "&lt;x&gt;" in html
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # R4 — référence absente de l'alignement
 # ─────────────────────────────────────────────────────────────────────────────
 

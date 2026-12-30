@@ -32,6 +32,7 @@ import os
 import re
 import base64
 import glob
+from html import escape as _html_escape
 from itertools import combinations
 from datetime import date
 
@@ -47,6 +48,19 @@ LOGO_B64 = "UklGRlhlAABXRUJQVlA4WAoAAAAQAAAASQEAxwAAQUxQSLMhAAAB8ED8/7+1///d3JxO
 # ─────────────────────────────────────────────────────────────────────────────
 # 1. LECTURE DU FASTA ET CALCUL DES DISTANCES SNP
 # ─────────────────────────────────────────────────────────────────────────────
+
+def esc(valeur):
+    """
+    Échappe une valeur avant insertion dans le HTML.
+
+    POURQUOI : noms de souches, d'espèces, schémas et allèles MLST viennent
+    tous de fichiers produits en amont, eux-mêmes nommés d'après des fichiers
+    d'entrée. Un « & » dans un nom d'espèce ou un chevron dans un identifiant
+    de séquence ressortait tel quel et cassait le rendu du rapport — la pièce
+    versée au dossier (constat R10).
+    """
+    return _html_escape(str(valeur), quote=True)
+
 
 def read_fasta(path):
     sequences = {}
@@ -600,7 +614,7 @@ def build_qc_table(samples, qualimap_data, checkm2_data, n_samples, positions=No
 
         rows.append(f"""
         <tr>
-            <td><strong>{s}</strong></td>
+            <td><strong>{esc(s)}</strong></td>
             {cellule_positions(s)}
             {cellule_profondeur(s)}
             {fmt(pct_30x, cov_ok)}
@@ -663,13 +677,13 @@ def build_kraken_table(samples, kraken_data, reference_name=None, reference_spec
     for s in samples:
         if reference_name and s == reference_name:
             ref_name = (
-                f'<span class="species-name">{reference_species}</span>'
+                f'<span class="species-name">{esc(reference_species)}</span>'
                 if reference_species else
                 '<span style="color:#95a5a6;">N/A</span>'
             )
             rows.append(f"""
         <tr>
-            <td><strong>{s}</strong></td>
+            <td><strong>{esc(s)}</strong></td>
             <td>{ref_name}</td>
             <td>N/A</td>
             <td>N/A</td>
@@ -681,7 +695,7 @@ def build_kraken_table(samples, kraken_data, reference_name=None, reference_spec
         if not species_list:
             rows.append(f"""
         <tr>
-            <td><strong>{s}</strong></td>
+            <td><strong>{esc(s)}</strong></td>
             <td colspan="4" style="color:#95a5a6;font-style:italic;">Données non disponibles</td>
         </tr>""")
             continue
@@ -689,12 +703,12 @@ def build_kraken_table(samples, kraken_data, reference_name=None, reference_spec
         dominant      = species_list[0] if len(species_list) > 0 else ("—", 0)
         contaminants  = species_list[1:]  # espèces >1% autres que la dominante
 
-        dom_name = f'<span class="species-name">{dominant[0]}</span>'
+        dom_name = f'<span class="species-name">{esc(dominant[0])}</span>'
         dom_pct  = f'<span class="pct-ok">{dominant[1]:.1f}%</span>'
 
         if contaminants:
             cont_names = "<br>".join(
-                f'<span class="species-warn">{c[0]}</span>' for c in contaminants
+                f'<span class="species-warn">{esc(c[0])}</span>' for c in contaminants
             )
             cont_pcts = "<br>".join(
                 f'<span class="pct-warn">{c[1]:.1f}%</span>' for c in contaminants
@@ -705,7 +719,7 @@ def build_kraken_table(samples, kraken_data, reference_name=None, reference_spec
 
         rows.append(f"""
         <tr>
-            <td><strong>{s}</strong></td>
+            <td><strong>{esc(s)}</strong></td>
             <td>{dom_name}</td>
             <td>{dom_pct}</td>
             <td>{cont_names}</td>
@@ -740,7 +754,7 @@ def build_mlst_table(samples, mlst_data):
             if locus not in all_loci:
                 all_loci.append(locus)
 
-    loci_headers = "".join(f"<th>{l}</th>" for l in all_loci)
+    loci_headers = "".join(f"<th>{esc(l)}</th>" for l in all_loci)
 
     rows = []
     for s in samples:
@@ -749,7 +763,7 @@ def build_mlst_table(samples, mlst_data):
             allele_cols = "".join(f'<td class="allele-text">—</td>' for _ in all_loci)
             rows.append(f"""
         <tr>
-            <td><strong>{s}</strong></td>
+            <td><strong>{esc(s)}</strong></td>
             <td><span class="scheme-text">—</span></td>
             <td><span style="color:#95a5a6;">N/A</span></td>
             {allele_cols}
@@ -760,16 +774,16 @@ def build_mlst_table(samples, mlst_data):
         st      = d.get("st", "—")
         alleles = d.get("alleles", {})
 
-        st_badge = f'<span class="st-badge">ST{st}</span>' if st not in ("—", "-", "") else '<span style="color:#95a5a6;">N/A</span>'
+        st_badge = f'<span class="st-badge">ST{esc(st)}</span>' if st not in ("—", "-", "") else '<span style="color:#95a5a6;">N/A</span>'
         allele_cols = "".join(
-            f'<td class="allele-text">{alleles.get(l, "—")}</td>'
+            f'<td class="allele-text">{esc(alleles.get(l, "—"))}</td>'
             for l in all_loci
         )
 
         rows.append(f"""
         <tr>
-            <td><strong>{s}</strong></td>
-            <td><span class="scheme-text">{scheme}</span></td>
+            <td><strong>{esc(s)}</strong></td>
+            <td><span class="scheme-text">{esc(scheme)}</span></td>
             <td>{st_badge}</td>
             {allele_cols}
         </tr>""")
@@ -910,7 +924,8 @@ def build_report(fasta_path, tree_path, output_path, title,
     seuil_affiche = fmt_milliers(int(max_compared * min_compared_fraction))
     if marquees:
         paires = ", ".join(
-            " / ".join(sorted(paire)) for paire in sorted(marquees, key=lambda p: sorted(p))
+            " / ".join(esc(nom) for nom in sorted(paire))
+            for paire in sorted(marquees, key=lambda p: sorted(p))
         )
         heatmap_note = (
             f'<p class="note"><strong>{len(marquees)} paire(s) signalée(s) par un '
@@ -1127,8 +1142,8 @@ def build_report(fasta_path, tree_path, output_path, title,
         </div>
         <div class="divider"></div>
         <div class="header-title">
-            <h1>{title}</h1>
-            <p>Analyse phylogénétique · {n_samples} souches{f" · référence {reference_name}" if reference_name else ""}</p>
+            <h1>{esc(title)}</h1>
+            <p>Analyse phylogénétique · {n_samples} souches{f" · référence {esc(reference_name)}" if reference_name else ""}</p>
         </div>
     </div>
     <div class="header-right">
