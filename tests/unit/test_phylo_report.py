@@ -315,6 +315,29 @@ def test_qualimap_lit_couverture_et_pourcentage(phylo, tmp_path):
     assert resultat["bc01"]["pct_30x"] == 99.1
 
 
+def test_qualimap_tolere_le_separateur_de_milliers(phylo, tmp_path):
+    """
+    Qualimap écrit « 1,234.56X » dès que la profondeur dépasse 1000. Le motif
+    d'origine n'y correspondait pas et la valeur passait à None sans bruit.
+    """
+    dossier = tmp_path / "bc01_qualimap"
+    dossier.mkdir()
+    (dossier / "genome_results.txt").write_text(
+        "     mean coverageData = 1,234.56X\n"
+        "     There is a 99.1% of reference with a coverageData >= 30X\n")
+    resultat = phylo.parse_qualimap_reports(str(tmp_path))
+    assert resultat["bc01"]["mean_coverage"] == 1234.56
+
+
+def test_qc_table_affiche_la_profondeur_moyenne(phylo):
+    """La profondeur était lue mais n'apparaissait nulle part."""
+    html = phylo.build_qc_table(
+        ["bc01"], {"bc01": {"pct_30x": 99.0, "mean_coverage": 85.4}},
+        {"bc01": CONFORME_CK}, n_samples=1)
+    assert "<th>Profondeur moy.</th>" in html
+    assert "85.4X" in html
+
+
 def test_checkm2_lit_completude_et_contamination(phylo, write, tmp_path):
     write("bc01_checkm2_quality_report.tsv",
           "Name\tCompleteness\tContamination\nbc01\t99.5\t0.4\n")

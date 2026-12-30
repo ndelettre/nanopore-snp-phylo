@@ -460,9 +460,13 @@ def parse_qualimap_reports(qualimap_dir):
         with open(genome_results) as f:
             for line in f:
                 # Couverture moyenne
-                m = re.search(r"mean coverageData = ([\d.]+)X", line)
+                # Qualimap écrit un séparateur de milliers dès que la
+                # profondeur dépasse 1000 : « mean coverageData = 1,234.56X ».
+                # Le motif d'origine, [\d.]+, ne correspondait plus et la
+                # valeur passait silencieusement à None (constat R5).
+                m = re.search(r"mean coverageData = ([\d.,]+)X", line)
                 if m:
-                    mean_cov = float(m.group(1))
+                    mean_cov = float(m.group(1).replace(",", ""))
                 # % génome couvert à >=30X
                 m = re.search(r"There is a ([\d.]+)% of reference with a coverageData >= 30X", line)
                 if m:
@@ -536,6 +540,11 @@ def build_qc_table(samples, qualimap_data, checkm2_data, n_samples, positions=No
     # l'alignement. Une souche nettement en dessous est signalée.
     max_positions = max(positions.values()) if positions else 0
 
+    def cellule_profondeur(sample):
+        """Profondeur moyenne : information, sans seuil de conformité."""
+        valeur = qualimap_data.get(sample, {}).get("mean_coverage")
+        return "<td>N/A</td>" if valeur is None else f"<td>{valeur:.1f}X</td>"
+
     def cellule_positions(sample):
         if not positions or sample not in positions:
             return "<td>N/A</td>"
@@ -591,6 +600,7 @@ def build_qc_table(samples, qualimap_data, checkm2_data, n_samples, positions=No
         <tr>
             <td><strong>{s}</strong></td>
             {cellule_positions(s)}
+            {cellule_profondeur(s)}
             {fmt(pct_30x, cov_ok)}
             {fmt(completeness, comp_ok)}
             {fmt(contamination, cont_ok)}
@@ -624,6 +634,7 @@ def build_qc_table(samples, qualimap_data, checkm2_data, n_samples, positions=No
             <tr>
                 <th>Souche</th>
                 <th>Positions alignées</th>
+                <th>Profondeur moy.</th>
                 <th>Couverture ≥30X</th>
                 <th>Complétude</th>
                 <th>Contamination</th>
