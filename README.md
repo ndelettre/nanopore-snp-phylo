@@ -71,6 +71,17 @@ nextflow run ndelettre/nanopore-snp-phylo \
 | `fastq_dir` | Dossier contenant les FASTQ (un fichier par barcode) | **obligatoire** |
 | `kraken_db` | Dossier de la base Kraken2 | `/data/databases/kraken2/kraken2_db` |
 | `checkm2_db` | Chemin vers le fichier `uniref100.KO.1.dmnd` | `/data/databases/CheckM2_database/uniref100.KO.1.dmnd` |
+
+> **Ces deux chemins par défaut sont ceux de la station de travail du
+> laboratoire.** Les bases pèsent plusieurs Go et ne peuvent pas accompagner le
+> dépôt : sur une autre machine, il faut les télécharger (voir plus haut) puis
+> passer leur emplacement au lancement, sans éditer la configuration.
+>
+> ```bash
+> nextflow run main.nf --fastq_dir ... \
+>     --kraken_db /chemin/vers/kraken2_db \
+>     --checkm2_db /chemin/vers/uniref100.KO.1.dmnd
+> ```
 | `outdir` | Dossier de sortie des rapports HTML | `output` |
 | `resultsdir` | Dossier de sortie des fichiers intermédiaires | `results` |
 | `reference_fasta` | Optionnel : assemblage de référence (FASTA non compressé) ajouté au MLST et à kSNP4. Le nom du fichier jusqu'au premier point devient le nom de la souche | — |
@@ -105,6 +116,24 @@ Modèles Medaka disponibles :
 | Paramètre | Description | Défaut |
 |-----------|-------------|--------|
 | `bootstrap` | Activer l'ultrafast bootstrap IQ-TREE (désactivé automatiquement en dessous de 4 souches) | `false` |
+| `kmer_size` | Taille des k-mers de kSNP4 (13 à 31) | `19` |
+| `min_compared_fraction` | Seuil de signalement des paires de la matrice SNP | `0.9` |
+
+> **`kmer_size` doit rester constant d'un run à l'autre.** Les distances SNP ne
+> sont comparables entre deux runs d'une même investigation qu'à k identique :
+> changer cette valeur en cours de surveillance invalide la comparaison avec
+> les runs antérieurs.
+>
+> 19 est la valeur usuelle pour une bactérie de quelques Mb. `Kchooser4`, fourni
+> avec kSNP4, retient le k pour lequel plus de 99 % des k-mers du génome de
+> longueur médiane sont uniques en son sein : le critère porte sur la taille et
+> le contenu en répétitions du génome, pas sur la diversité du lot, et sort donc
+> quasiment toujours la même valeur pour des souches d'une même espèce.
+>
+> Monter k n'est pas neutre en Nanopore : kSNP4 exige une correspondance exacte
+> du k-mer sauf à sa position centrale, et une erreur résiduelle de Medaka dans
+> l'un des flancs fait perdre le locus pour cette souche. Les flancs s'allongent
+> avec k.
 
 ## Sorties
 
@@ -112,16 +141,16 @@ Modèles Medaka disponibles :
 output/                          ← Rapports visibles dans EPI2ME
 ├── report_all_snps.html         ← Rapport phylogénétique (tous les SNPs)
 ├── report_core_snps.html        ← Rapport phylogénétique (SNPs core)
-├── multiqc_report.html          ← Rapport QC agrégé
+├── multiqc_report.html          ← Rapport QC agrégé (NanoStat avant/après, Qualimap, QUAST, CheckM2)
 ├── pipeline_report.html         ← Métriques d'exécution Nextflow
 └── pipeline_timeline.html       ← Chronologie d'exécution
 
 results/                         ← Fichiers intermédiaires
 ├── chopper/                     ← Reads filtrés
-├── nanostat/                    ← Statistiques qualité des reads
+├── nanostat/                    ← Statistiques qualité des reads, avant et après filtrage
 ├── kraken2/                     ← Rapports taxonomiques
 ├── bracken/                     ← Abondances réestimées au rang espèce
-├── flye/                        ← Assemblages bruts
+├── flye/                        ← Assemblages bruts et leur assembly_info.txt
 ├── medaka/                      ← Assemblages polishés
 ├── qualimap/                    ← QC du mapping BAM
 ├── quast/                       ← QC structurel des assemblages
@@ -135,7 +164,7 @@ results/                         ← Fichiers intermédiaires
 
 Chaque rapport HTML contient :
 - **Contrôle qualité** — tableau par souche avec statut OK/NOK selon :
-  - Couverture ≥95% du génome à ≥30X (Qualimap, reads remappés sur l'assemblage poli)
+  - ≥95% de l'**assemblage** couvert à ≥30X (Qualimap, lectures remappées sur l'assemblage poli). Le dénominateur est l'assemblage obtenu, pas le génome attendu : c'est la complétude CheckM2 qui dit quelle part du génome a été reconstruite
   - Complétude ≥99% (CheckM2)
   - Contamination <1% (CheckM2)
 - **Identification taxonomique** — espèces >1% par barcode (Kraken2 + Bracken). Bracken réattribue à l'espèce les reads que Kraken2 laisse au rang genre ; il utilise la plus grande longueur de read disponible dans la base (300 pb pour les bases préconstruites)
@@ -143,11 +172,84 @@ Chaque rapport HTML contient :
 - **Arbre phylogénétique** — ML enraciné au midpoint, avec valeurs d'ultrafast bootstrap si `--bootstrap` est activé (fiables à partir de 95)
 - **Matrice de distances SNP** — distances pairwise en nombre de SNPs. Les statistiques (min / moyenne / max) portent sur les échantillons du run, sans la référence
 
+### Lire les distances SNP
+
+Une position où l'un des deux génomes n'a pas de base (`N` ou `-`) ne peut pas
+être comparée : elle n'entre pas dans la distance. Le nombre de positions
+comparées varie donc d'une paire à l'autre, et deux distances ne sont pas
+toujours directement comparables — 12 SNPs sur 900 positions et 12 SNPs sur
+1500 positions ne disent pas la même chose. Le cas le plus délicat est la case
+à 0 SNP, qui ne distingue pas « identiques sur tout l'alignement » de
+« identiques sur ce qu'on a pu comparer ».
+
+Le rapport rend donc ce dénominateur visible :
+
+- l'infobulle de chaque case donne « X SNPs sur Y positions comparées » ;
+- une paire comparée sur moins de 90 % du nombre maximal de positions est
+  marquée d'un astérisque, et une note sous la matrice les énumère ;
+- la colonne **Positions alignées** du tableau QC donne, par souche, le nombre
+  de positions qu'elle apporte à l'alignement — c'est la cause, par souche, de
+  ce que la matrice signale par paire.
+
+Le seuil se règle avec `--min_compared_fraction` (défaut `0.9`). Les distances
+elles-mêmes ne sont pas normalisées : le nombre brut de SNPs reste la grandeur
+attendue en épidémiologie.
+
+Ce point ne concerne que `report_all_snps.html`. Dans l'alignement core, un
+locus n'est retenu que s'il est présent dans toutes les souches : toutes les
+paires y sont comparées sur le même nombre de positions.
+
 Le rapport est autonome : il s'ouvre et s'affiche sans connexion internet.
 
 Deux rapports sont produits, chacun avec son propre arbre IQ-TREE :
 - `report_all_snps.html` — basé sur tous les SNPs détectés par kSNP4 (`SNPs_all_matrix.fasta`). Les positions manquantes sont ignorées paire par paire : c'est la référence pour les distances entre souches, notamment avec une souche de référence éloignée
 - `report_core_snps.html` — basé sur les SNPs core (présents dans toutes les souches). Plus conservateur, mais une souche éloignée réduit le génome commun et peut sous-estimer les distances entre les autres souches. Il n'est pas produit s'il n'y a aucun SNP core
+
+## Tests
+
+Le dépôt contient un jeu de test synthétique : quatre souches de 50 kb dérivées
+d'un même ancêtre, avec leurs lectures ONT simulées. Les génomes sont versionnés
+(ils servent d'attendu), les lectures non — elles se régénèrent à l'identique,
+le tirage étant à graine fixe.
+
+| Souche | Contenu |
+|--------|---------|
+| `souche_A` | souche de base |
+| `souche_B` | 12 SNPs de A — cas épidémique, sous le seuil de transmission |
+| `souche_C` | ~100 SNPs de A — souche non apparentée |
+| `souche_D_fragmentee` | C privée d'une région de 12 kb — dénominateur réduit dans l'alignement « tous les SNPs » |
+| `reference.fasta` | souche externe, pour `--reference_fasta` |
+
+### Exécution de bout en bout
+
+```bash
+python3 tests/make_test_data.py        # génère les lectures (une seule fois)
+nextflow run main.nf -profile test
+```
+
+Le profil `test` règle la taille de génome, le filtrage et le modèle Medaka pour
+ces données. Il garde en revanche les chemins par défaut des bases Kraken2 et
+CheckM2, qui ne peuvent pas être fournies avec le dépôt : sur une autre machine,
+les passer en ligne de commande.
+
+```bash
+nextflow run main.nf -profile test --kraken_db /chemin/kraken2_db --checkm2_db /chemin/uniref100.KO.1.dmnd
+```
+
+### Tests unitaires
+
+Ils couvrent les fonctions de `bin/phylo_report.py` — calcul des distances,
+lecture des fichiers QC, génération des tableaux — et ne demandent ni Docker ni
+base de données.
+
+```bash
+pip install biopython plotly pandas numpy pytest
+python -m pytest tests/unit -v
+```
+
+L'intégration continue (`.github/workflows/ci.yml`) exécute à chaque poussée le
+lint Nextflow, la résolution de tous les profils et ces tests unitaires. Elle ne
+lance pas le pipeline complet, hors de portée d'un exécuteur GitHub Actions.
 
 ## Logiciels utilisés
 
@@ -166,6 +268,12 @@ Deux rapports sont produits, chacun avec son propre arbre IQ-TREE :
 | kSNP4 | 4.0 | SNP calling multi-souches |
 | IQ-TREE2 | 2.4.0 | Arbre phylogénétique ML |
 | MultiQC | 1.34 | Rapport QC agrégé |
+
+> Ces versions sont déclarées une seule fois, dans le bloc `params.versions` de
+> `nextflow.config`. Elles composent le tag de chaque image Docker **et**
+> alimentent le pied de page du rapport : les deux ne peuvent pas diverger.
+> Le tableau ci-dessus est une copie de lecture — en cas de doute, la
+> configuration fait foi.
 
 ## Notes
 

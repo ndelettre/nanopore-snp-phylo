@@ -1,0 +1,94 @@
+# ==============================================================================
+#  Intégration continue — nanopore-snp-phylo
+# ==============================================================================
+#  POURQUOI cette CI ne lance pas le pipeline complet : un run de bout en bout
+#  demande les images Docker des 14 outils, la base Kraken2 (~15 Go) et la base
+#  CheckM2 (~2 Go). C'est hors de portée d'un exécuteur GitHub Actions.
+#  La CI vérifie donc ce qui se vérifie sans elles :
+#    - la syntaxe Nextflow de main.nf, des modules et de la configuration ;
+#    - les tests unitaires de bin/phylo_report.py, qui produit la pièce versée
+#      au dossier et dont les erreurs seraient silencieuses ;
+#    - la reproductibilité du générateur de jeu de test.
+#  L'exécution de bout en bout reste à lancer à la main sur la station :
+#    nextflow run main.nf -profile test
+# ==============================================================================
+
+name: CI
+
+on:
+  push:
+    branches: [main, developpement, 'corrections-*']
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-nextflow:
+    name: Syntaxe Nextflow
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Installer Nextflow
+        uses: nf-core/setup-nextflow@v2
+        with:
+          version: '25.04.6'
+
+      - name: Lint
+        run: nextflow lint main.nf modules/ nextflow.config
+
+      - name: Le schéma EPI2ME annonce les vraies valeurs par défaut
+        # Rien dans Nextflow ne vérifie que nextflow_schema.json correspond à
+        # la configuration : les deux peuvent diverger sans bruit (constat R11).
+        run: python3 tests/check_schema_defaults.py
+
+      - name: Résolution de la configuration des profils
+        # Un profil dont la syntaxe est fautive n'échoue qu'au lancement :
+        # on force sa résolution ici.
+        run: |
+          for profil in standard docker local epi2me test; do
+            echo "::group::profil $profil"
+            nextflow config -profile "$profil" -flat . > /dev/null
+            echo "::endgroup::"
+          done
+
+  tests-python:
+    name: Tests unitaires du rapport
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Installer les dépendances
+        # Mêmes bibliothèques que l'image nicolasdelettre/phyloreport.
+        run: pip install biopython plotly pandas numpy pytest
+
+      - name: Tests unitaires
+        run: python -m pytest tests/unit -v
+
+      - name: Le générateur de jeu de test est déterministe
+        # Deux exécutions doivent produire des génomes identiques, sinon un
+        # échec de CI ne serait pas reproductible.
+        run: |
+          python3 tests/make_test_data.py --genomes-only --outdir /tmp/jeu1
+          python3 tests/make_test_data.py --genomes-only --outdir /tmp/jeu2
+          diff -r /tmp/jeu1/genomes /tmp/jeu2/genomes
+          echo "Génomes identiques d'une exécution à l'autre."
+
+      - name: Les génomes versionnés correspondent au générateur
+        # Si quelqu'un modifie make_test_data.py sans régénérer tests/data,
+        # l'attendu des tests ne correspond plus au générateur.
+        run: |
+          python3 tests/make_test_data.py --genomes-only --outdir /tmp/jeu3
+          diff -r /tmp/jeu3/genomes tests/data/genomes
+          diff /tmp/jeu3/reference.fasta tests/data/reference.fasta
+          echo "Les génomes versionnés sont à jour."

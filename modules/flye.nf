@@ -16,7 +16,10 @@ process FLYE {
     output:
     // assembly.fasta est le fichier de sortie standard de Flye
     tuple val(sample_id), path("${sample_id}_assembly.fasta"), emit: assembly
-    // Stats d'assemblage (N50, taille totale...) parsées par MultiQC
+    // Stats d'assemblage (N50, taille totale, circularité des contigs).
+    // Publiées dans results/flye/ mais plus transmises à MultiQC, qui n'a pas
+    // de module capable de lire ce format et les ignorait silencieusement.
+    // La sortie est conservée : le fichier reste utile à la lecture directe.
     path "assembly_info_${sample_id}.txt",                     emit: stats
     // Log complet de Flye pour le débogage
     path "flye_${sample_id}.log",                              emit: log
