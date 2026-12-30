@@ -507,10 +507,16 @@ def parse_checkm2_reports(checkm2_dir):
 # 6. GÉNÉRATION DES TABLEAUX HTML
 # ─────────────────────────────────────────────────────────────────────────────
 
-def build_qc_table(samples, qualimap_data, checkm2_data, n_samples, positions=None):
+def build_qc_table(samples, qualimap_data, checkm2_data, n_samples, positions=None,
+                   reference_name=None):
     """Tableau contrôle qualité avec OK/NOK.
 
     n_samples : nombre de souches analysées, sans la référence.
+    reference_name : la référence n'a pas de QC par construction (ni Qualimap,
+                ni QUAST, ni CheckM2 ne tournent dessus). Son N/A est normal et
+                n'est pas compté. Pour un échantillon du run, en revanche, un
+                QC manquant est une anomalie : il alimente un troisième
+                compteur au lieu de disparaître des totaux (constat C7).
     positions : nombre de positions renseignées par souche dans l'alignement
                 SNP. Une souche dont l'assemblage est fragmenté en porte moins,
                 et toutes ses distances sont calculées sur d'autant moins de
@@ -521,9 +527,10 @@ def build_qc_table(samples, qualimap_data, checkm2_data, n_samples, positions=No
     COMPLETENESS_THR = 99.0  # % complétude CheckM2
     CONTAMINATION_THR = 1.0  # % contamination max CheckM2
 
-    n_ok  = 0
-    n_nok = 0
-    rows  = []
+    n_ok      = 0
+    n_nok     = 0
+    n_indispo = 0
+    rows      = []
 
     # Référence du nombre de positions : la souche la mieux représentée dans
     # l'alignement. Une souche nettement en dessous est signalée.
@@ -549,15 +556,19 @@ def build_qc_table(samples, qualimap_data, checkm2_data, n_samples, positions=No
         comp_ok  = completeness  is not None and completeness  >= COMPLETENESS_THR
         cont_ok  = contamination is not None and contamination <  CONTAMINATION_THR
 
-        # Si données manquantes on met N/A sans pénaliser le statut
         has_data = pct_30x is not None and completeness is not None and contamination is not None
         overall_ok = has_data and cov_ok and comp_ok and cont_ok
+        est_reference = reference_name is not None and s == reference_name
 
         if has_data:
             if overall_ok:
                 n_ok += 1
             else:
                 n_nok += 1
+        elif not est_reference:
+            # Échantillon du run sans QC exploitable : compté à part, pour que
+            # les trois compteurs totalisent toujours le nombre de souches.
+            n_indispo += 1
 
         def fmt(val, ok, unit="%"):
             if val is None:
@@ -565,13 +576,16 @@ def build_qc_table(samples, qualimap_data, checkm2_data, n_samples, positions=No
             color = "" if ok else ' style="color:#e74c3c;font-weight:600;"'
             return f'<td{color}>{val:.1f}{unit}</td>'
 
-        badge = (
-            '<span class="badge badge-ok"><span class="dot dot-ok"></span>OK</span>'
-            if overall_ok else
-            '<span class="badge badge-nok"><span class="dot dot-nok"></span>NOK</span>'
-            if has_data else
-            '<span style="color:#95a5a6;font-size:12px;">N/A</span>'
-        )
+        if overall_ok:
+            badge = '<span class="badge badge-ok"><span class="dot dot-ok"></span>OK</span>'
+        elif has_data:
+            badge = '<span class="badge badge-nok"><span class="dot dot-nok"></span>NOK</span>'
+        elif est_reference:
+            # Absence normale : la référence n'est pas passée par le QC.
+            badge = '<span style="color:#95a5a6;font-size:12px;">N/A (référence)</span>'
+        else:
+            badge = ('<span class="badge badge-indispo">'
+                     '<span class="dot dot-indispo"></span>QC indisponible</span>')
 
         rows.append(f"""
         <tr>
@@ -596,6 +610,10 @@ def build_qc_table(samples, qualimap_data, checkm2_data, n_samples, positions=No
         <div class="qc-summary-card">
             <div class="qs-label">Non conformes</div>
             <div class="qs-value nok">{n_nok}</div>
+        </div>
+        <div class="qc-summary-card">
+            <div class="qs-label">QC indisponible</div>
+            <div class="qs-value indispo">{n_indispo}</div>
         </div>
     </div>"""
 
@@ -881,7 +899,8 @@ def build_report(fasta_path, tree_path, output_path, title,
 
     # Tableaux QC
     qc_table     = build_qc_table(samples, qualimap_data, checkm2_data, n_samples,
-                                  positions={s: int(compared.loc[s, s]) for s in samples})
+                                  positions={s: int(compared.loc[s, s]) for s in samples},
+                                  reference_name=reference_name)
     kraken_table = build_kraken_table(samples, kraken_data, reference_name, reference_species)
     mlst_table   = build_mlst_table(samples, mlst_data)
 
@@ -971,7 +990,7 @@ def build_report(fasta_path, tree_path, output_path, title,
         .section-body {{ padding: 1.25rem 1.5rem; }}
         .qc-summary {{
             display: grid;
-            grid-template-columns: repeat(3, 1fr);
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
             gap: 12px;
             margin-bottom: 1rem;
         }}
@@ -981,6 +1000,7 @@ def build_report(fasta_path, tree_path, output_path, title,
         .qs-value.total {{ color: #2c3e50; }}
         .qs-value.ok {{ color: #27ae60; }}
         .qs-value.nok {{ color: #e74c3c; }}
+        .qs-value.indispo {{ color: #95a5a6; }}
         table {{ width: 100%; border-collapse: collapse; font-size: 13px; }}
         th {{
             text-align: left;
@@ -1007,9 +1027,11 @@ def build_report(fasta_path, tree_path, output_path, title,
         }}
         .badge-ok {{ background: #eafaf1; color: #1e8449; }}
         .badge-nok {{ background: #fdedec; color: #a93226; }}
+        .badge-indispo {{ background: #f4f6f7; color: #5d6d7e; }}
         .dot {{ width: 6px; height: 6px; border-radius: 50%; }}
         .dot-ok {{ background: #27ae60; }}
         .dot-nok {{ background: #e74c3c; }}
+        .dot-indispo {{ background: #95a5a6; }}
         .note {{ font-size: 11px; color: #95a5a6; margin-top: 0.75rem; font-style: italic; }}
         .species-name {{ font-style: italic; color: #2c3e50; }}
         .species-warn {{ font-style: italic; color: #e67e22; }}

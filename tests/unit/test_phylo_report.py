@@ -160,6 +160,55 @@ def test_qc_table_affiche_les_positions_alignees(phylo):
     assert "1\u202f500" in html          # séparateur de milliers français
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# C7 — QC manquant
+# ─────────────────────────────────────────────────────────────────────────────
+
+def compteurs(html):
+    """Les trois compteurs du bandeau QC, dans l'ordre OK / NOK / indisponible."""
+    import re
+    return [int(v) for v in re.findall(
+        r'<div class="qs-value (?:ok|nok|indispo)">(\d+)</div>', html)]
+
+
+def test_qc_table_les_trois_compteurs_totalisent_les_souches(phylo):
+    """
+    Un échantillon dont CheckM2 n'a rien produit ne doit pas disparaître des
+    totaux : sinon « Conformes » + « Non conformes » ne fait plus le compte,
+    sans que rien ne le signale.
+    """
+    html = phylo.build_qc_table(
+        ["bc01", "bc02", "bc03"],
+        {"bc01": CONFORME, "bc02": {"pct_30x": 10.0}, "bc03": CONFORME},
+        {"bc01": CONFORME_CK, "bc02": CONFORME_CK},      # bc03 sans CheckM2
+        n_samples=3)
+    assert compteurs(html) == [1, 1, 1]
+    assert sum(compteurs(html)) == 3
+    assert "QC indisponible" in html
+
+
+def test_qc_table_la_reference_nest_pas_comptee_comme_indisponible(phylo):
+    """La référence n'a pas de QC par construction : son N/A est normal."""
+    html = phylo.build_qc_table(
+        ["bc01", "REF"],
+        {"bc01": CONFORME}, {"bc01": CONFORME_CK},
+        n_samples=1, reference_name="REF")
+    assert compteurs(html) == [1, 0, 0]
+    assert "N/A (référence)" in html
+    assert "QC indisponible" not in html.split("REF")[-1]
+
+
+def test_qc_table_distingue_reference_et_echantillon_sans_qc(phylo):
+    """Les deux cas coexistent et restent distincts."""
+    html = phylo.build_qc_table(
+        ["bc01", "bc02", "REF"],
+        {"bc01": CONFORME}, {"bc01": CONFORME_CK},
+        n_samples=2, reference_name="REF")
+    assert compteurs(html) == [1, 0, 1]        # bc02 indisponible, REF ignorée
+    assert "N/A (référence)" in html
+    assert "QC indisponible" in html
+
+
 def test_qc_table_sans_positions_reste_fonctionnel(phylo):
     """La colonne ne doit pas casser un appel qui ne fournit pas le décompte."""
     html = phylo.build_qc_table(["bc01"], {"bc01": CONFORME},
