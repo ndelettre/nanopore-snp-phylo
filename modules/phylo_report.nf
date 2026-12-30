@@ -27,6 +27,7 @@ process PHYLO_REPORT {
         --qualimap_dir ./ \\
         --checkm2_dir  ./ \\
         --reference_name "${reference_name}" \\
-        --pipeline_version "${workflow.manifest.version}"
+        --pipeline_version "${workflow.manifest.version}" \\
+        --min_compared_fraction ${params.min_compared_fraction}
     """
 }

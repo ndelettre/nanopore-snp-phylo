@@ -63,19 +63,45 @@ def read_fasta(path):
 
 
 def compute_snp_distances(sequences):
+    """
+    Distances SNP pairwise, et nombre de positions sur lesquelles chacune a
+    été calculée.
+
+    POURQUOI retourner ce second décompte : une position où l'un des deux
+    génomes porte N ou - ne peut pas être comparée et n'entre donc pas dans
+    la distance. Le dénominateur varie alors d'une paire à l'autre, et deux
+    distances ne sont plus directement comparables : 12 SNPs sur 900
+    positions et 12 SNPs sur 1500 positions ne disent pas la même chose.
+    Le cas critique est la case à 0 SNP, qui ne distingue pas « identiques
+    sur tout l'alignement » de « identiques sur ce qu'on a pu comparer » —
+    exactement la zone de décision en investigation d'épidémie.
+
+    Le nombre brut de SNPs reste la grandeur attendue en épidémiologie : on
+    ne normalise pas, on rend le dénominateur visible (voir le rapport HTML).
+    """
     samples = list(sequences.keys())
     mat = pd.DataFrame(0, index=samples, columns=samples, dtype=int)
+    compared = pd.DataFrame(0, index=samples, columns=samples, dtype=int)
+
     for s1, s2 in combinations(samples, 2):
         seq1 = sequences[s1].upper()
         seq2 = sequences[s2].upper()
-        dist = sum(
-            a != b
+        pairs = [
+            (a, b)
             for a, b in zip(seq1, seq2)
             if a not in "N-" and b not in "N-"
-        )
-        mat.loc[s1, s2] = dist
-        mat.loc[s2, s1] = dist
-    return mat
+        ]
+        dist = sum(a != b for a, b in pairs)
+        mat.loc[s1, s2] = mat.loc[s2, s1] = dist
+        compared.loc[s1, s2] = compared.loc[s2, s1] = len(pairs)
+
+    # Diagonale : une souche est comparable à elle-même sur toutes ses
+    # positions renseignées. Cela évite un 0 trompeur dans l'infobulle.
+    for s in samples:
+        seq = sequences[s].upper()
+        compared.loc[s, s] = sum(1 for a in seq if a not in "N-")
+
+    return mat, compared
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -197,31 +223,94 @@ def reorder_matrix(matrix, leaves):
 # 4. HEATMAP
 # ─────────────────────────────────────────────────────────────────────────────
 
-def build_heatmap_trace(matrix):
+def fmt_milliers(valeur):
+    """
+    Séparateur de milliers en espace fine insécable, convention française.
+    Python ne propose que la virgule ou le point, tous deux ambigus ici.
+    """
+    return f"{valeur:,}".replace(",", "\u202f")
+
+
+def flagged_pairs(compared, min_fraction):
+    """
+    Paires comparées sur nettement moins de positions que la meilleure.
+
+    Le seuil est relatif au maximum observé dans l'alignement plutôt
+    qu'absolu : le nombre de positions dépend du jeu comparé et de la
+    densité de SNPs, il n'existe pas de valeur universelle.
+    """
+    samples = list(compared.index)
+    if not samples:
+        return set(), 0
+    best = int(compared.values.max())
+    seuil = best * min_fraction
+    marquees = {
+        frozenset((s1, s2))
+        for s1, s2 in combinations(samples, 2)
+        if compared.loc[s1, s2] < seuil
+    }
+    return marquees, best
+
+
+def build_heatmap_trace(matrix, compared=None, min_fraction=0.9):
+    """
+    Heatmap des distances SNP.
+
+    `compared` porte le nombre de positions comparées par paire. Il apparaît
+    dans l'infobulle, et les paires calculées sur trop peu de positions sont
+    signalées par un astérisque : sans cela, deux cases côte à côte semblent
+    comparables alors qu'elles ne reposent pas sur la même quantité de
+    données (constat M1).
+    """
     samples = list(matrix.index)
     z = matrix.values.tolist()
     max_val = float(matrix.values.max()) or 1.0
+
+    marquees = set()
+    if compared is not None:
+        marquees, _ = flagged_pairs(compared, min_fraction)
 
     annotations = []
     for i, row in enumerate(samples):
         for j, col in enumerate(samples):
             val = int(matrix.iloc[i, j])
             norm_val = val / max_val
+            marquee = frozenset((row, col)) in marquees
+            couleur = "white" if norm_val > 0.6 else "#2c3e50"
             annotations.append(dict(
                 x=col, y=row,
-                text=str(val),
+                # L'astérisque reste lisible même imprimé en noir et blanc,
+                # ce qu'une simple couleur ne garantirait pas.
+                text=f"{val}*" if marquee else str(val),
                 showarrow=False,
-                font=dict(size=10, color="white" if norm_val > 0.6 else "#2c3e50")
+                font=dict(size=10, color="#e67e22" if marquee else couleur)
             ))
 
-    trace = go.Heatmap(
-        z=z, x=samples, y=samples,
-        colorscale="Blues",
-        reversescale=False,
-        colorbar=dict(title=dict(text="SNPs", side="right"), len=0.6),
-        hovertemplate="%{y} vs %{x}<br><b>%{z} SNPs</b><extra></extra>",
-        showscale=True
-    )
+    if compared is not None:
+        # Les nombres sont pré-formatés ici plutôt que par Plotly : son
+        # formateur mettrait un séparateur de milliers à l'anglaise (1,000),
+        # qu'un lecteur francophone lit comme une décimale.
+        textes = [[fmt_milliers(int(compared.loc[r, c])) for c in samples]
+                  for r in samples]
+        trace = go.Heatmap(
+            z=z, x=samples, y=samples,
+            customdata=textes,
+            colorscale="Blues",
+            reversescale=False,
+            colorbar=dict(title=dict(text="SNPs", side="right"), len=0.6),
+            hovertemplate=("%{y} vs %{x}<br><b>%{z} SNPs</b>"
+                           "<br>sur %{customdata} positions comparées<extra></extra>"),
+            showscale=True
+        )
+    else:
+        trace = go.Heatmap(
+            z=z, x=samples, y=samples,
+            colorscale="Blues",
+            reversescale=False,
+            colorbar=dict(title=dict(text="SNPs", side="right"), len=0.6),
+            hovertemplate="%{y} vs %{x}<br><b>%{z} SNPs</b><extra></extra>",
+            showscale=True
+        )
     return trace, annotations
 
 
@@ -418,9 +507,15 @@ def parse_checkm2_reports(checkm2_dir):
 # 6. GÉNÉRATION DES TABLEAUX HTML
 # ─────────────────────────────────────────────────────────────────────────────
 
-def build_qc_table(samples, qualimap_data, checkm2_data, n_samples):
+def build_qc_table(samples, qualimap_data, checkm2_data, n_samples, positions=None):
     """Tableau contrôle qualité avec OK/NOK.
-    n_samples : nombre de souches analysées, sans la référence."""
+
+    n_samples : nombre de souches analysées, sans la référence.
+    positions : nombre de positions renseignées par souche dans l'alignement
+                SNP. Une souche dont l'assemblage est fragmenté en porte moins,
+                et toutes ses distances sont calculées sur d'autant moins de
+                données (constat M1). La colonne donne la cause par souche de
+                ce que la heatmap signale par paire."""
     # Seuils
     COVERAGE_THR    = 95.0   # % génome couvert à >=30X
     COMPLETENESS_THR = 99.0  # % complétude CheckM2
@@ -429,6 +524,18 @@ def build_qc_table(samples, qualimap_data, checkm2_data, n_samples):
     n_ok  = 0
     n_nok = 0
     rows  = []
+
+    # Référence du nombre de positions : la souche la mieux représentée dans
+    # l'alignement. Une souche nettement en dessous est signalée.
+    max_positions = max(positions.values()) if positions else 0
+
+    def cellule_positions(sample):
+        if not positions or sample not in positions:
+            return "<td>N/A</td>"
+        valeur = positions[sample]
+        part = valeur / max_positions if max_positions else 1.0
+        style = "" if part >= 0.9 else ' style="color:#e67e22;font-weight:600;"'
+        return f'<td{style}>{fmt_milliers(valeur)} ({part:.0%})</td>'
 
     for s in samples:
         qm  = qualimap_data.get(s, {})
@@ -469,6 +576,7 @@ def build_qc_table(samples, qualimap_data, checkm2_data, n_samples):
         rows.append(f"""
         <tr>
             <td><strong>{s}</strong></td>
+            {cellule_positions(s)}
             {fmt(pct_30x, cov_ok)}
             {fmt(completeness, comp_ok)}
             {fmt(contamination, cont_ok)}
@@ -497,6 +605,7 @@ def build_qc_table(samples, qualimap_data, checkm2_data, n_samples):
         <thead>
             <tr>
                 <th>Souche</th>
+                <th>Positions alignées</th>
                 <th>Couverture ≥30X</th>
                 <th>Complétude</th>
                 <th>Contamination</th>
@@ -652,7 +761,8 @@ def build_mlst_table(samples, mlst_data):
 
 def build_report(fasta_path, tree_path, output_path, title,
                  kraken_dir, mlst_dir, qualimap_dir, checkm2_dir,
-                 software_versions, reference_name=None, pipeline_version=""):
+                 software_versions, reference_name=None, pipeline_version="",
+                 min_compared_fraction=0.9):
 
     print(f"[1/8] Lecture du FASTA : {fasta_path}")
     sequences = read_fasta(fasta_path)
@@ -666,7 +776,7 @@ def build_report(fasta_path, tree_path, output_path, title,
           f"{' + référence ' + reference_name if reference_name else ''})")
 
     print(f"[2/8] Calcul des distances SNP pairwise...")
-    matrix_raw = compute_snp_distances(sequences)
+    matrix_raw, compared_raw = compute_snp_distances(sequences)
 
     print(f"[3/8] Chargement et enracinement au midpoint : {tree_path}")
     tree = load_and_root_tree(tree_path)
@@ -676,7 +786,8 @@ def build_report(fasta_path, tree_path, output_path, title,
     nodes, leaves = get_tree_coords(tree)
 
     print(f"[5/8] Réordonnancement de la matrice selon l'arbre...")
-    matrix = reorder_matrix(matrix_raw, leaves)
+    matrix   = reorder_matrix(matrix_raw, leaves)
+    compared = reorder_matrix(compared_raw, leaves)
 
     print(f"[6/8] Lecture des données QC...")
     kraken_data   = parse_bracken_reports(kraken_dir)
@@ -727,7 +838,7 @@ def build_report(fasta_path, tree_path, output_path, title,
         )
 
     # Heatmap
-    heatmap_trace, annotations = build_heatmap_trace(matrix)
+    heatmap_trace, annotations = build_heatmap_trace(matrix, compared, min_compared_fraction)
     fig_heatmap = go.Figure(data=[heatmap_trace])
     fig_heatmap.update_layout(
         title=dict(text="Matrice de distances SNP", x=0.5, font=dict(size=15)),
@@ -744,8 +855,33 @@ def build_report(fasta_path, tree_path, output_path, title,
     tree_html    = fig_tree.to_html(full_html=False, include_plotlyjs=True, div_id="tree_div")
     heatmap_html = fig_heatmap.to_html(full_html=False, include_plotlyjs=False, div_id="heatmap_div")
 
+    # Note sur les dénominateurs : sans elle, l'astérisque des cases marquées
+    # serait illisible pour un relecteur qui découvre le rapport.
+    marquees, max_compared = flagged_pairs(compared, min_compared_fraction)
+    seuil_affiche = fmt_milliers(int(max_compared * min_compared_fraction))
+    if marquees:
+        paires = ", ".join(
+            " / ".join(sorted(paire)) for paire in sorted(marquees, key=lambda p: sorted(p))
+        )
+        heatmap_note = (
+            f'<p class="note"><strong>{len(marquees)} paire(s) signalée(s) par un '
+            f'astérisque</strong> : comparées sur moins de {seuil_affiche} positions '
+            f'({min_compared_fraction:.0%} du maximum observé, '
+            f'{fmt_milliers(max_compared)}). Leur nombre de SNPs repose sur moins de '
+            f'données que celui des autres paires et ne leur est pas directement '
+            f'comparable — {paires}. Le détail par paire est dans l\'infobulle.</p>'
+        )
+    else:
+        heatmap_note = (
+            f'<p class="note">Toutes les paires sont comparées sur au moins '
+            f'{seuil_affiche} positions ({min_compared_fraction:.0%} du maximum '
+            f'observé, {fmt_milliers(max_compared)}). Le nombre de positions de '
+            f'chaque paire est dans l\'infobulle.</p>'
+        )
+
     # Tableaux QC
-    qc_table     = build_qc_table(samples, qualimap_data, checkm2_data, n_samples)
+    qc_table     = build_qc_table(samples, qualimap_data, checkm2_data, n_samples,
+                                  positions={s: int(compared.loc[s, s]) for s in samples})
     kraken_table = build_kraken_table(samples, kraken_data, reference_name, reference_species)
     mlst_table   = build_mlst_table(samples, mlst_data)
 
@@ -1013,6 +1149,7 @@ def build_report(fasta_path, tree_path, output_path, title,
     <div class="phylo-section">
         <h2>Matrice de distances SNP</h2>
         {heatmap_html}
+        {heatmap_note}
     </div>
 
 </div>
@@ -1050,6 +1187,10 @@ def main():
     parser.add_argument("--checkm2_dir",  default=None,   help="Dossier rapports CheckM2")
     parser.add_argument("--pipeline_version", default="", help="Version du pipeline (manifest.version)")
     parser.add_argument("--reference_name", default="",   help="Nom de la souche de référence (exclue du nombre d'échantillons)")
+    parser.add_argument("--min_compared_fraction", type=float, default=0.9,
+                        help="Seuil de signalement des paires : fraction du nombre maximal "
+                             "de positions comparées en dessous de laquelle une paire est "
+                             "marquée dans la matrice SNP (défaut : 0.9)")
     # Versions des logiciels (passées par le module Nextflow)
     parser.add_argument("--version_chopper",   default="0.9.0")
     parser.add_argument("--version_flye",      default="2.9.6")
@@ -1090,6 +1231,7 @@ def main():
         software_versions = software_versions,
         reference_name    = args.reference_name or None,
         pipeline_version  = args.pipeline_version,
+        min_compared_fraction = args.min_compared_fraction,
     )
 
 

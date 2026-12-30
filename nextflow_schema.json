@@ -100,6 +100,14 @@
                     "description": "Activer l'ultrafast bootstrap IQ-TREE (désactivé automatiquement en dessous de 4 souches).",
                     "default": false,
                     "fa_icon": "fas fa-tree"
+                },
+                "min_compared_fraction": {
+                    "type": "number",
+                    "description": "Seuil de signalement des paires dans la matrice SNP : fraction du nombre maximal de positions comparées en dessous de laquelle une paire est marquée.",
+                    "default": 0.9,
+                    "minimum": 0,
+                    "maximum": 1,
+                    "fa_icon": "fas fa-exclamation-triangle"
                 }
             }
         }

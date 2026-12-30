@@ -143,6 +143,33 @@ Chaque rapport HTML contient :
 - **Arbre phylogénétique** — ML enraciné au midpoint, avec valeurs d'ultrafast bootstrap si `--bootstrap` est activé (fiables à partir de 95)
 - **Matrice de distances SNP** — distances pairwise en nombre de SNPs. Les statistiques (min / moyenne / max) portent sur les échantillons du run, sans la référence
 
+### Lire les distances SNP
+
+Une position où l'un des deux génomes n'a pas de base (`N` ou `-`) ne peut pas
+être comparée : elle n'entre pas dans la distance. Le nombre de positions
+comparées varie donc d'une paire à l'autre, et deux distances ne sont pas
+toujours directement comparables — 12 SNPs sur 900 positions et 12 SNPs sur
+1500 positions ne disent pas la même chose. Le cas le plus délicat est la case
+à 0 SNP, qui ne distingue pas « identiques sur tout l'alignement » de
+« identiques sur ce qu'on a pu comparer ».
+
+Le rapport rend donc ce dénominateur visible :
+
+- l'infobulle de chaque case donne « X SNPs sur Y positions comparées » ;
+- une paire comparée sur moins de 90 % du nombre maximal de positions est
+  marquée d'un astérisque, et une note sous la matrice les énumère ;
+- la colonne **Positions alignées** du tableau QC donne, par souche, le nombre
+  de positions qu'elle apporte à l'alignement — c'est la cause, par souche, de
+  ce que la matrice signale par paire.
+
+Le seuil se règle avec `--min_compared_fraction` (défaut `0.9`). Les distances
+elles-mêmes ne sont pas normalisées : le nombre brut de SNPs reste la grandeur
+attendue en épidémiologie.
+
+Ce point ne concerne que `report_all_snps.html`. Dans l'alignement core, un
+locus n'est retenu que s'il est présent dans toutes les souches : toutes les
+paires y sont comparées sur le même nombre de positions.
+
 Le rapport est autonome : il s'ouvre et s'affiche sans connexion internet.
 
 Deux rapports sont produits, chacun avec son propre arbre IQ-TREE :

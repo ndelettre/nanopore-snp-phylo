@@ -42,17 +42,17 @@ def test_read_fasta_coupe_len_tete_au_premier_blanc(phylo, write):
 # ─────────────────────────────────────────────────────────────────────────────
 
 def test_distances_sequences_identiques(phylo):
-    mat = phylo.compute_snp_distances({"a": "ACGT", "b": "ACGT"})
+    mat, _ = phylo.compute_snp_distances({"a": "ACGT", "b": "ACGT"})
     assert mat.loc["a", "b"] == 0
 
 
 def test_distances_compte_les_differences(phylo):
-    mat = phylo.compute_snp_distances({"a": "ACGT", "b": "AGGA"})
+    mat, _ = phylo.compute_snp_distances({"a": "ACGT", "b": "AGGA"})
     assert mat.loc["a", "b"] == 2
 
 
 def test_distances_matrice_symetrique_et_diagonale_nulle(phylo):
-    mat = phylo.compute_snp_distances({"a": "ACGT", "b": "AGGA", "c": "TTTT"})
+    mat, _ = phylo.compute_snp_distances({"a": "ACGT", "b": "AGGA", "c": "TTTT"})
     for x in mat.index:
         assert mat.loc[x, x] == 0
         for y in mat.columns:
@@ -65,13 +65,106 @@ def test_distances_ignorent_les_positions_manquantes(phylo, manquant):
     Une position où l'un des deux génomes n'a pas de base ne peut pas être
     comparée : elle ne doit compter ni comme identique, ni comme différente.
     """
-    mat = phylo.compute_snp_distances({"a": f"AC{manquant}T", "b": "ACGA"})
+    mat, _ = phylo.compute_snp_distances({"a": f"AC{manquant}T", "b": "ACGA"})
     assert mat.loc["a", "b"] == 1    # seule la 4e position diffère
 
 
 def test_distances_insensibles_a_la_casse(phylo):
-    mat = phylo.compute_snp_distances({"a": "acgt", "b": "ACGA"})
+    mat, _ = phylo.compute_snp_distances({"a": "acgt", "b": "ACGA"})
     assert mat.loc["a", "b"] == 1
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# M1 — dénominateur des distances
+# ─────────────────────────────────────────────────────────────────────────────
+
+def test_positions_comparees_comptees_par_paire(phylo):
+    """Une position manquante chez l'un réduit le dénominateur de la paire."""
+    _, compared = phylo.compute_snp_distances({"a": "ACNT", "b": "ACGA"})
+    assert compared.loc["a", "b"] == 3      # la 3e position n'est pas comparable
+
+
+def test_positions_comparees_diagonale(phylo):
+    """
+    La diagonale donne le nombre de positions renseignées de chaque souche :
+    un 0 y serait trompeur dans l'infobulle.
+    """
+    _, compared = phylo.compute_snp_distances({"a": "AC--T", "b": "ACGGT"})
+    assert compared.loc["a", "a"] == 3
+    assert compared.loc["b", "b"] == 5
+
+
+def test_meme_nombre_de_snps_denominateurs_differents(phylo):
+    """
+    Le cas qui motive M1 : deux paires affichent le même nombre de SNPs sans
+    reposer sur la même quantité de données.
+    """
+    sequences = {
+        "complete_1": "ACGTACGTAC",
+        "complete_2": "ACGTACGTAG",          # 1 SNP sur 10 positions
+        "fragmentee": "ACGTA-----",          # moitié absente
+        "fragmentee_2": "ACGTG-----",        # 1 SNP sur 5 positions
+    }
+    mat, compared = phylo.compute_snp_distances(sequences)
+    assert mat.loc["complete_1", "complete_2"] == 1
+    assert mat.loc["fragmentee", "fragmentee_2"] == 1
+    # Même distance affichée, dénominateurs incomparables
+    assert compared.loc["complete_1", "complete_2"] == 10
+    assert compared.loc["fragmentee", "fragmentee_2"] == 5
+
+
+def test_flagged_pairs_signale_sous_le_seuil(phylo):
+    _, compared = phylo.compute_snp_distances({
+        "a": "ACGTACGTAC",
+        "b": "ACGTACGTAG",
+        "c": "ACGTA-----",
+    })
+    marquees, maximum = phylo.flagged_pairs(compared, min_fraction=0.9)
+    assert maximum == 10
+    assert frozenset(("a", "b")) not in marquees      # 10 positions
+    assert frozenset(("a", "c")) in marquees          # 5 positions
+
+
+def test_flagged_pairs_seuil_permissif_ne_signale_rien(phylo):
+    _, compared = phylo.compute_snp_distances({"a": "ACGT", "b": "ACGA"})
+    marquees, _ = phylo.flagged_pairs(compared, min_fraction=0.9)
+    assert marquees == set()
+
+
+def test_heatmap_expose_le_denominateur_dans_linfobulle(phylo):
+    mat, compared = phylo.compute_snp_distances({"a": "ACGT", "b": "ACGA"})
+    trace, _ = phylo.build_heatmap_trace(mat, compared, min_fraction=0.9)
+    assert "positions comparées" in trace.hovertemplate
+    assert trace.customdata is not None
+
+
+def test_heatmap_marque_les_paires_signalees(phylo):
+    mat, compared = phylo.compute_snp_distances({
+        "a": "ACGTACGTAC",
+        "b": "ACGTACGTAG",
+        "c": "ACGTG-----",
+    })
+    _, annotations = phylo.build_heatmap_trace(mat, compared, min_fraction=0.9)
+    marquees = [a for a in annotations if a["text"].endswith("*")]
+    assert marquees, "les paires sous le seuil doivent porter un astérisque"
+    # a/b est comparée sur tout l'alignement : jamais marquée
+    ab = [a for a in annotations if {a["x"], a["y"]} == {"a", "b"}]
+    assert all(not a["text"].endswith("*") for a in ab)
+
+
+def test_qc_table_affiche_les_positions_alignees(phylo):
+    html = phylo.build_qc_table(
+        ["bc01"], {"bc01": CONFORME}, {"bc01": CONFORME_CK}, n_samples=1,
+        positions={"bc01": 1500})
+    assert "<th>Positions alignées</th>" in html
+    assert "1\u202f500" in html          # séparateur de milliers français
+
+
+def test_qc_table_sans_positions_reste_fonctionnel(phylo):
+    """La colonne ne doit pas casser un appel qui ne fournit pas le décompte."""
+    html = phylo.build_qc_table(["bc01"], {"bc01": CONFORME},
+                                {"bc01": CONFORME_CK}, n_samples=1)
+    assert "N/A" in html
 
 
 # ─────────────────────────────────────────────────────────────────────────────
