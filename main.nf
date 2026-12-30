@@ -309,11 +309,15 @@ workflow {
         .mix(FLYE.out.stats)
         .mix(QUALIMAP.out.results)
         .mix(QUAST.out.results)
-        // CheckM2 et MLST ne sont pas versés ici : MultiQC n'a pas de module
-        // pour ces deux formats et les ignore silencieusement. Leurs résultats
-        // restent publiés dans results/ et figurent dans le rapport
-        // phylogénétique. Les réintégrer demanderait une configuration
-        // « custom content » de MultiQC.
+        .mix(CHECKM2.out.report.map { sample_id, rapport -> rapport })
+        // MLST n'est pas versé ici : MultiQC n'a pas de module pour ce format
+        // et l'ignore silencieusement. Son résultat reste publié dans results/
+        // et figure dans le rapport phylogénétique ; le réintégrer demanderait
+        // une configuration « custom content » de MultiQC.
+        //
+        // CheckM2 en revanche EST reconnu : le module checkm2 de MultiQC
+        // identifie le fichier à son en-tête, pas à son nom. Vérifié en
+        // exécutant MultiQC 1.35 sur un quality_report.tsv réel.
         .collect()
 
     MULTIQC(ch_multiqc_files)

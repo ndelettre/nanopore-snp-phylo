@@ -141,7 +141,7 @@ Modèles Medaka disponibles :
 output/                          ← Rapports visibles dans EPI2ME
 ├── report_all_snps.html         ← Rapport phylogénétique (tous les SNPs)
 ├── report_core_snps.html        ← Rapport phylogénétique (SNPs core)
-├── multiqc_report.html          ← Rapport QC agrégé (NanoStat avant/après, Flye, Qualimap, QUAST)
+├── multiqc_report.html          ← Rapport QC agrégé (NanoStat avant/après, Qualimap, QUAST, CheckM2)
 ├── pipeline_report.html         ← Métriques d'exécution Nextflow
 └── pipeline_timeline.html       ← Chronologie d'exécution
 
