@@ -269,6 +269,12 @@ lance pas le pipeline complet, hors de portée d'un exécuteur GitHub Actions.
 | IQ-TREE2 | 2.4.0 | Arbre phylogénétique ML |
 | MultiQC | 1.34 | Rapport QC agrégé |
 
+> Ces versions sont déclarées une seule fois, dans le bloc `params.versions` de
+> `nextflow.config`. Elles composent le tag de chaque image Docker **et**
+> alimentent le pied de page du rapport : les deux ne peuvent pas diverger.
+> Le tableau ci-dessus est une copie de lecture — en cas de doute, la
+> configuration fait foi.
+
 ## Notes
 
 - Une souche de référence déjà assemblée peut être ajoutée avec `--reference_fasta`. Elle apparaît dans l'arbre, la matrice SNP et le tableau MLST, avec « N/A » dans le tableau QC. Dans l'identification taxonomique, son espèce est affichée (Kraken2 sur ses contigs, espèce couvrant le plus de paires de bases) avec « N/A » dans les autres colonnes. Elle n'est pas comptée dans le nombre d'échantillons du rapport. Son nom ne doit pas être identique à celui d'un échantillon du run, et elle compte dans les seuils de 3 et 4 souches ci-dessous.

@@ -72,11 +72,14 @@ def main():
             ecarts.append(f"{nom} : schéma={attendu!r} mais configuration={params[nom]!r}")
 
     # Un paramètre absent du schéma n'apparaît pas dans EPI2ME : l'opérateur ne
-    # peut pas le régler. On le signale, sauf pour ceux qui n'ont pas de valeur
-    # par défaut utile à afficher.
-    sans_defaut = {"outdir", "resultsdir"}
+    # peut pas le régler. On le signale, sauf pour ceux qui n'ont délibérément
+    # pas à y figurer :
+    #   - outdir et resultsdir sont imposés par EPI2ME lui-même ;
+    #   - versions est une déclaration technique (tags des images Docker et
+    #     pied de page du rapport), pas un réglage d'analyse.
+    hors_schema = {"outdir", "resultsdir", "versions"}
     for nom in sorted(params):
-        if nom not in defauts and params[nom] is not None and nom not in sans_defaut:
+        if nom not in defauts and params[nom] is not None and nom not in hors_schema:
             ecarts.append(f"{nom} : a une valeur dans la configuration, absent du schéma")
 
     if ecarts:

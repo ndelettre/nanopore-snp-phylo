@@ -31,6 +31,17 @@ process PHYLO_REPORT {
         --checkm2_dir  ./ \\
         --reference_name "${reference_name}" \\
         --pipeline_version "${workflow.manifest.version}" \\
-        --min_compared_fraction ${params.min_compared_fraction}
+        --min_compared_fraction ${params.min_compared_fraction} \\
+        --version_chopper  ${params.versions.chopper} \\
+        --version_flye     ${params.versions.flye} \\
+        --version_medaka   ${params.versions.medaka} \\
+        --version_ksnp4    ${params.versions.ksnp4} \\
+        --version_iqtree   ${params.versions.iqtree} \\
+        --version_kraken2  ${params.versions.kraken2} \\
+        --version_bracken  ${params.versions.bracken} \\
+        --version_mlst     ${params.versions.mlst} \\
+        --version_checkm2  ${params.versions.checkm2} \\
+        --version_quast    ${params.versions.quast} \\
+        --version_qualimap ${params.versions.qualimap}
     """
 }

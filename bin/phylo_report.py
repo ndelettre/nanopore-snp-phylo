@@ -1260,17 +1260,13 @@ def main():
                              "de positions comparées en dessous de laquelle une paire est "
                              "marquée dans la matrice SNP (défaut : 0.9)")
     # Versions des logiciels (passées par le module Nextflow)
-    parser.add_argument("--version_chopper",   default="0.9.0")
-    parser.add_argument("--version_flye",      default="2.9.6")
-    parser.add_argument("--version_medaka",    default="2.2.1")
-    parser.add_argument("--version_ksnp4",     default="4.0")
-    parser.add_argument("--version_iqtree",    default="2.4.0")
-    parser.add_argument("--version_kraken2",   default="2.1.3")
-    parser.add_argument("--version_bracken",   default="3.1")
-    parser.add_argument("--version_mlst",      default="2.23.0")
-    parser.add_argument("--version_checkm2",   default="1.0.2")
-    parser.add_argument("--version_quast",     default="5.2.0")
-    parser.add_argument("--version_qualimap",  default="2.3")
+    # Les versions ne sont plus codées en dur ici : elles viennent du bloc
+    # params.versions de nextflow.config, qui compose aussi le tag des images
+    # Docker. Une version absente ressort en « ? » plutôt que d'afficher une
+    # valeur qui n'a peut-être pas tourné (constat R6).
+    for outil in ("chopper", "flye", "medaka", "ksnp4", "iqtree", "kraken2",
+                  "bracken", "mlst", "checkm2", "quast", "qualimap"):
+        parser.add_argument(f"--version_{outil}", default="?")
     args = parser.parse_args()
 
     software_versions = {
