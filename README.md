@@ -150,7 +150,7 @@ results/                         ← Fichiers intermédiaires
 ├── nanostat/                    ← Statistiques qualité des reads, avant et après filtrage
 ├── kraken2/                     ← Rapports taxonomiques
 ├── bracken/                     ← Abondances réestimées au rang espèce
-├── flye/                        ← Assemblages bruts
+├── flye/                        ← Assemblages bruts et leur assembly_info.txt
 ├── medaka/                      ← Assemblages polishés
 ├── qualimap/                    ← QC du mapping BAM
 ├── quast/                       ← QC structurel des assemblages

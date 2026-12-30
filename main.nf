@@ -306,18 +306,20 @@ workflow {
     // lancer MultiQC.
     ch_multiqc_files = NANOSTAT_BRUT.out.stats
         .mix(NANOSTAT_FILTRE.out.stats)
-        .mix(FLYE.out.stats)
         .mix(QUALIMAP.out.results)
         .mix(QUAST.out.results)
         .mix(CHECKM2.out.report.map { sample_id, rapport -> rapport })
-        // MLST n'est pas versé ici : MultiQC n'a pas de module pour ce format
-        // et l'ignore silencieusement. Son résultat reste publié dans results/
-        // et figure dans le rapport phylogénétique ; le réintégrer demanderait
-        // une configuration « custom content » de MultiQC.
+        // Ne sont PAS versés ici, faute de module MultiQC capable de les lire :
+        // le assembly_info.txt de Flye et le TSV de MLST. Ils étaient transmis
+        // et ignorés en silence. Les deux restent publiés dans results/, et
+        // MLST alimente le tableau du rapport phylogénétique ; les réintégrer
+        // demanderait une configuration « custom content » de MultiQC.
         //
-        // CheckM2 en revanche EST reconnu : le module checkm2 de MultiQC
-        // identifie le fichier à son en-tête, pas à son nom. Vérifié en
-        // exécutant MultiQC 1.35 sur un quality_report.tsv réel.
+        // CheckM2 en revanche EST reconnu : le module checkm2 identifie le
+        // fichier à son en-tête, pas à son nom.
+        //
+        // Vérifié en exécutant MultiQC 1.35 sur des fichiers réels des quatre
+        // outils : seuls CheckM2 et NanoStat ont été retenus parmi eux.
         .collect()
 
     MULTIQC(ch_multiqc_files)
