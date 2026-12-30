@@ -149,6 +149,52 @@ Deux rapports sont produits, chacun avec son propre arbre IQ-TREE :
 - `report_all_snps.html` — basé sur tous les SNPs détectés par kSNP4 (`SNPs_all_matrix.fasta`). Les positions manquantes sont ignorées paire par paire : c'est la référence pour les distances entre souches, notamment avec une souche de référence éloignée
 - `report_core_snps.html` — basé sur les SNPs core (présents dans toutes les souches). Plus conservateur, mais une souche éloignée réduit le génome commun et peut sous-estimer les distances entre les autres souches. Il n'est pas produit s'il n'y a aucun SNP core
 
+## Tests
+
+Le dépôt contient un jeu de test synthétique : quatre souches de 50 kb dérivées
+d'un même ancêtre, avec leurs lectures ONT simulées. Les génomes sont versionnés
+(ils servent d'attendu), les lectures non — elles se régénèrent à l'identique,
+le tirage étant à graine fixe.
+
+| Souche | Contenu |
+|--------|---------|
+| `souche_A` | souche de base |
+| `souche_B` | 12 SNPs de A — cas épidémique, sous le seuil de transmission |
+| `souche_C` | ~100 SNPs de A — souche non apparentée |
+| `souche_D_fragmentee` | C privée d'une région de 12 kb — dénominateur réduit dans l'alignement « tous les SNPs » |
+| `reference.fasta` | souche externe, pour `--reference_fasta` |
+
+### Exécution de bout en bout
+
+```bash
+python3 tests/make_test_data.py        # génère les lectures (une seule fois)
+nextflow run main.nf -profile test
+```
+
+Le profil `test` règle la taille de génome, le filtrage et le modèle Medaka pour
+ces données. Il garde en revanche les chemins par défaut des bases Kraken2 et
+CheckM2, qui ne peuvent pas être fournies avec le dépôt : sur une autre machine,
+les passer en ligne de commande.
+
+```bash
+nextflow run main.nf -profile test --kraken_db /chemin/kraken2_db --checkm2_db /chemin/uniref100.KO.1.dmnd
+```
+
+### Tests unitaires
+
+Ils couvrent les fonctions de `bin/phylo_report.py` — calcul des distances,
+lecture des fichiers QC, génération des tableaux — et ne demandent ni Docker ni
+base de données.
+
+```bash
+pip install biopython plotly pandas numpy pytest
+python -m pytest tests/unit -v
+```
+
+L'intégration continue (`.github/workflows/ci.yml`) exécute à chaque poussée le
+lint Nextflow, la résolution de tous les profils et ces tests unitaires. Elle ne
+lance pas le pipeline complet, hors de portée d'un exécuteur GitHub Actions.
+
 ## Logiciels utilisés
 
 | Outil | Version | Usage |

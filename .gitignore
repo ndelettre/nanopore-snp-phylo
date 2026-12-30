@@ -1,0 +1,16 @@
+# Dossiers de travail et de sortie de Nextflow
+work/
+.nextflow/
+.nextflow.log*
+output/
+results/
+
+# Jeu de test : les génomes sont versionnés (ils servent d'attendu), les
+# lectures simulées non — elles pèsent plusieurs Mo et se régénèrent avec
+# `python3 tests/make_test_data.py`, à graine fixe.
+tests/data/fastq/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
