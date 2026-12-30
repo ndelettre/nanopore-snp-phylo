@@ -84,7 +84,11 @@ process KSNP4 {
             *.fna)   sample_name=\${sample_name%.fna} ;;
             *.fa)    sample_name=\${sample_name%.fa} ;;
         esac
-        sample_name=\$(echo "\$sample_name" | sed 's/_polished//')
+        # Suppression ANCRÉE en fin de nom : un sed non ancré retirait la
+        # première occurrence où qu'elle soit, et « souche_polished_01_polished »
+        # devenait « souche_01_polished » — un nom qui ne se joignait plus aux
+        # tableaux MLST et QC, et apparaissait en N/A sans message (constat R3).
+        sample_name=\${sample_name%_polished}
         echo -e "\$(realpath \$fasta)\\t\$sample_name" >> genome_list.txt
     done
 
