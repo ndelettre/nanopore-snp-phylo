@@ -75,7 +75,15 @@ process KSNP4 {
     > genome_list.txt
     for fasta in ${fastas}; do
         sample_name=\$(basename "\$fasta")
-        sample_name=\${sample_name%%.*}
+        # Retrait de la seule extension finale, pas de tout ce qui suit le
+        # premier point : « run2.bc01_polished.fasta » doit donner
+        # « run2.bc01 », sans quoi le nom ne se joint plus aux tableaux MLST
+        # et QC du rapport (constat R2).
+        case "\$sample_name" in
+            *.fasta) sample_name=\${sample_name%.fasta} ;;
+            *.fna)   sample_name=\${sample_name%.fna} ;;
+            *.fa)    sample_name=\${sample_name%.fa} ;;
+        esac
         sample_name=\$(echo "\$sample_name" | sed 's/_polished//')
         echo -e "\$(realpath \$fasta)\\t\$sample_name" >> genome_list.txt
     done

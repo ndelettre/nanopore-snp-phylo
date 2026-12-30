@@ -14,8 +14,11 @@ process PHYLO_REPORT {
     path "${report_name}.html"
 
     script:
-    // Nom de la référence = nom du fichier jusqu'au premier point (comme dans main.nf)
-    def reference_name = params.reference_fasta ? file(params.reference_fasta).getSimpleName() : ''
+    // Nom de la référence : même règle que dans main.nf et kSNP4 — on retire
+    // la seule extension finale, pas tout ce qui suit le premier point.
+    def reference_name = params.reference_fasta
+        ? file(params.reference_fasta).getName().replaceFirst(/\.(fasta|fa|fna)$/, '')
+        : ''
     """
     python3 ${projectDir}/bin/phylo_report.py \\
         --fasta        ${fasta} \\

@@ -110,25 +110,43 @@ workflow {
     // ── Création du channel d'entrée ──────────────────────────────────────────
     // LEÇON : fromPath() crée un channel à partir de fichiers sur le disque.
     // map() transforme chaque fichier en tuple [sample_id, fichier].
-    // Le sample_id est extrait du nom de fichier en supprimant les extensions.
     // checkIfExists:true plante proprement si aucun fichier ne correspond.
+    //
+    // POURQUOI replaceFirst et non getSimpleName() : getSimpleName() coupe au
+    // PREMIER point. « run2.bc01.fastq.gz » et « run2.bc02.fastq.gz » donnaient
+    // tous deux « run2 » — deux échantillons écrasant leurs fichiers dans
+    // publishDir et entrant en collision à l'entrée de kSNP4, sans aucun
+    // message. On ne retire donc que l'extension finale (constat R2).
     ch_fastq = Channel
         .fromPath(
             "${params.fastq_dir}/*.{fastq,fastq.gz,fq,fq.gz}",
             checkIfExists: true
         )
-        .map { file ->
-            def sample_id = file.getSimpleName()
-                .replaceAll(/\.fastq.*/, '')
-                .replaceAll(/\.fq.*/, '')
-            tuple(sample_id, file)
+        .map { fichier ->
+            tuple(fichier.getName().replaceFirst(/\.(fastq|fq)(\.gz)?$/, ''), fichier)
         }
+        // Garde-fou : deux fichiers peuvent encore donner le même identifiant
+        // (« bc01.fastq.gz » et « bc01.fq »). groupTuple() les rassemble, et on
+        // s'arrête en nommant les deux fichiers plutôt que d'en perdre un.
+        .groupTuple()
+        .map { sample_id, fichiers ->
+            if (fichiers.size() > 1) {
+                error "ERREUR : plusieurs fichiers donnent l'identifiant d'échantillon " +
+                      "'${sample_id}' : ${fichiers*.getName().sort().join(', ')}.\n" +
+                      "Renomme-les pour qu'ils se distinguent avant l'extension."
+            }
+            tuple(sample_id, fichiers[0])
+        }
+
+    // Identifiants du run, pour vérifier que la référence ne les recoupe pas.
+    ch_sample_ids = ch_fastq.map { sample_id, _fichier -> sample_id }.collect()
 
     // ── Souche de référence optionnelle ───────────────────────────────────────
     // Assemblage déjà fait, fourni via --reference_fasta : il rejoint MLST et
     // kSNP4, mais pas le QC (Qualimap, QUAST, CheckM2). Kraken2 ne sert qu'à
     // afficher son espèce dans le rapport.
-    // Nom de la souche = nom du fichier jusqu'au premier point.
+    // Nom de la souche = nom du fichier sans son extension finale, même règle
+    // que pour les échantillons et que celle appliquée par kSNP4.
     // LEÇON : sans référence, Channel.empty() → les .mix() plus bas n'ajoutent
     // rien et le pipeline se comporte exactement comme avant.
     if (params.reference_fasta) {
@@ -137,7 +155,21 @@ workflow {
         }
         ch_reference = Channel
             .fromPath(params.reference_fasta, checkIfExists: true)
-            .map { fasta -> tuple(fasta.getSimpleName(), fasta) }
+            .map { fasta ->
+                tuple(fasta.getName().replaceFirst(/\.(fasta|fa|fna)$/, ''), fasta)
+            }
+            // Une référence homonyme d'un échantillon écraserait silencieusement
+            // une des deux séquences à la lecture du FASTA d'alignement : le
+            // README le déconseillait, rien ne le vérifiait (constat C12).
+            .combine(ch_sample_ids.map { identifiants -> [identifiants] })
+            .map { nom, fasta, identifiants ->
+                if (identifiants.contains(nom)) {
+                    error "ERREUR : la référence '${nom}' porte le même nom qu'un " +
+                          "échantillon du run.\nRenomme le fichier passé à " +
+                          "--reference_fasta pour qu'il s'en distingue."
+                }
+                tuple(nom, fasta)
+            }
     } else {
         ch_reference = Channel.empty()
     }
