@@ -527,7 +527,9 @@ def build_qc_table(samples, qualimap_data, checkm2_data, n_samples, positions=No
                 données (constat M1). La colonne donne la cause par souche de
                 ce que la heatmap signale par paire."""
     # Seuils
-    COVERAGE_THR    = 95.0   # % génome couvert à >=30X
+    COVERAGE_THR    = 95.0   # % de l'ASSEMBLAGE couvert à >=30X (pas du génome
+                             # attendu : Qualimap tourne sur les lectures
+                             # remappées sur l'assemblage poli — constat R7)
     COMPLETENESS_THR = 99.0  # % complétude CheckM2
     CONTAMINATION_THR = 1.0  # % contamination max CheckM2
 
@@ -635,7 +637,7 @@ def build_qc_table(samples, qualimap_data, checkm2_data, n_samples, positions=No
                 <th>Souche</th>
                 <th>Positions alignées</th>
                 <th>Profondeur moy.</th>
-                <th>Couverture ≥30X</th>
+                <th>Assemblage ≥30X</th>
                 <th>Complétude</th>
                 <th>Contamination</th>
                 <th>Statut</th>
@@ -645,7 +647,11 @@ def build_qc_table(samples, qualimap_data, checkm2_data, n_samples, positions=No
             {"".join(rows)}
         </tbody>
     </table>
-    <p class="note">Seuils : couverture ≥95% du génome à ≥30X · complétude ≥99% · contamination &lt;1%</p>"""
+    <p class="note">Seuils : ≥95% de l'<strong>assemblage</strong> couvert à ≥30X ·
+    complétude ≥99% · contamination &lt;1%.<br>
+    Qualimap mesure la couverture des lectures remappées sur l'assemblage poli :
+    le dénominateur est l'assemblage obtenu, pas le génome attendu. C'est la
+    complétude CheckM2 qui dit quelle part du génome a été reconstruite.</p>"""
 
     return table
 

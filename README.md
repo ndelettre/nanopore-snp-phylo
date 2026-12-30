@@ -153,7 +153,7 @@ results/                         ← Fichiers intermédiaires
 
 Chaque rapport HTML contient :
 - **Contrôle qualité** — tableau par souche avec statut OK/NOK selon :
-  - Couverture ≥95% du génome à ≥30X (Qualimap, reads remappés sur l'assemblage poli)
+  - ≥95% de l'**assemblage** couvert à ≥30X (Qualimap, lectures remappées sur l'assemblage poli). Le dénominateur est l'assemblage obtenu, pas le génome attendu : c'est la complétude CheckM2 qui dit quelle part du génome a été reconstruite
   - Complétude ≥99% (CheckM2)
   - Contamination <1% (CheckM2)
 - **Identification taxonomique** — espèces >1% par barcode (Kraken2 + Bracken). Bracken réattribue à l'espèce les reads que Kraken2 laisse au rang genre ; il utilise la plus grande longueur de read disponible dans la base (300 pb pour les bases préconstruites)
