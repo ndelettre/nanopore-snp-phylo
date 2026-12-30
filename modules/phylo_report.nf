@@ -31,6 +31,7 @@ process PHYLO_REPORT {
         --checkm2_dir  ./ \\
         --reference_name "${reference_name}" \\
         --pipeline_version "${workflow.manifest.version}" \\
+        --logo         ${projectDir}/assets/logo-hpsj.webp \\
         --min_compared_fraction ${params.min_compared_fraction} \\
         --version_chopper  ${params.versions.chopper} \\
         --version_flye     ${params.versions.flye} \\

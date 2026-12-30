@@ -61,7 +61,7 @@ process MEDAKA {
 
     # Remapping des reads sur l'assemblage poli pour Qualimap
     # (le BAM interne de Medaka, calls_to_draft.bam, porte sur le brouillon Flye)
-    minimap2 -ax map-ont -t ${task.cpus} ${sample_id}_polished.fasta ${filtered_fastq} \
+    minimap2 -ax map-ont -t ${task.cpus} ${sample_id}_polished.fasta ${filtered_fastq} \\
         | samtools sort -@ ${task.cpus} -o ${sample_id}.bam -
     samtools index ${sample_id}.bam
     """
