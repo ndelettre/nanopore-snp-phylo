@@ -785,10 +785,24 @@ def build_report(fasta_path, tree_path, output_path, title,
     print(f"[1/8] Lecture du FASTA : {fasta_path}")
     sequences = read_fasta(fasta_path)
     samples   = list(sequences.keys())
-    # La souche de référence n'est pas un échantillon du run : exclue du compte
+    # La souche de référence n'est pas un échantillon du run : exclue du compte.
+    #
+    # POURQUOI s'arrêter plutôt que continuer : si le nom attendu n'est pas dans
+    # l'alignement, la référence est recomptée comme un échantillon du run. Le
+    # rapport annonce alors une souche de trop et ses statistiques de distance
+    # incluent la référence qu'elles devaient exclure — une erreur invisible à
+    # la lecture, dont le seul signe était une ligne dans le log de la tâche.
+    # Le cas vient d'une dérivation de nom incohérente entre les modules, pas
+    # d'une situation légitime (constat R4).
     if reference_name and reference_name not in samples:
-        print(f"      ATTENTION : référence '{reference_name}' absente du FASTA")
-        reference_name = None
+        raise SystemExit(
+            f"ERREUR : la référence '{reference_name}' est absente de "
+            f"l'alignement {fasta_path}.\n"
+            f"Séquences présentes : {', '.join(sorted(samples))}.\n"
+            "Le nom attendu vient du fichier passé à --reference_fasta, privé "
+            "de son extension. Vérifie que kSNP4 a bien reçu la référence et "
+            "qu'il en dérive le même nom."
+        )
     n_samples = len([s for s in samples if s != reference_name])
     print(f"      {len(samples)} séquences lues ({n_samples} échantillons"
           f"{' + référence ' + reference_name if reference_name else ''})")

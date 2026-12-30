@@ -161,6 +161,48 @@ def test_qc_table_affiche_les_positions_alignees(phylo):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# R4 — référence absente de l'alignement
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _rapport_minimal(phylo, tmp_path, reference_name):
+    """Appelle build_report sur un alignement à trois séquences."""
+    aln = tmp_path / "aln.fasta"
+    aln.write_text(">s1\nACGT\n>s2\nACGA\n>s3\nACGC\n")
+    arbre = tmp_path / "t.nwk"
+    arbre.write_text("(s1:0.1,(s2:0.1,s3:0.1):0.1);\n")
+    return phylo.build_report(
+        fasta_path=str(aln), tree_path=str(arbre),
+        output_path=str(tmp_path / "r.html"), title="test",
+        kraken_dir=str(tmp_path), mlst_dir=str(tmp_path),
+        qualimap_dir=str(tmp_path), checkm2_dir=str(tmp_path),
+        software_versions={}, reference_name=reference_name)
+
+
+def test_reference_absente_de_lalignement_arrete_le_rapport(phylo, tmp_path):
+    """
+    Sans arrêt, la référence est recomptée comme un échantillon du run : le
+    rapport annonce une souche de trop et ses statistiques de distance
+    incluent la référence qu'elles devaient exclure.
+    """
+    with pytest.raises(SystemExit) as echec:
+        _rapport_minimal(phylo, tmp_path, "souche_absente")
+    message = str(echec.value)
+    assert "souche_absente" in message          # le nom attendu
+    assert "s1" in message and "s3" in message  # les noms présents
+    assert not (tmp_path / "r.html").exists()
+
+
+def test_reference_presente_ne_bloque_pas(phylo, tmp_path):
+    _rapport_minimal(phylo, tmp_path, "s3")
+    assert (tmp_path / "r.html").exists()
+
+
+def test_sans_reference_le_rapport_est_produit(phylo, tmp_path):
+    _rapport_minimal(phylo, tmp_path, None)
+    assert (tmp_path / "r.html").exists()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # C7 — QC manquant
 # ─────────────────────────────────────────────────────────────────────────────
 
