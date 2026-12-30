@@ -17,17 +17,22 @@
 
 process NANOSTAT {
 
-    tag "${sample_id}"
+    tag "${sample_id} (${etape})"
 
     publishDir "${params.resultsdir}/nanostat/${sample_id}", mode: 'copy'
 
     input:
     tuple val(sample_id), path(fastq)
+    // Étape du traitement : « brut » avant Chopper, « filtre » après. Le
+    // process est appelé deux fois sous deux alias, et sans cette valeur les
+    // deux passages produiraient le même nom de fichier — ils s'écraseraient
+    // dans publishDir et se confondraient dans MultiQC (constat C3).
+    val etape
 
     output:
     // LEÇON : Pas de tuple ici car MultiQC n'a besoin que du fichier,
     // pas du sample_id. On émet directement le path.
-    path "${sample_id}_nanostat.txt", emit: stats
+    path "${sample_id}_${etape}_nanostat.txt", emit: stats
 
     script:
     // ─────────────────────────────────────────────────────────────────────────
@@ -41,7 +46,7 @@ process NANOSTAT {
 
     NanoStat \\
         --fastq ${fastq} \\
-        --name "${sample_id}_nanostat.txt" \\
+        --name "${sample_id}_${etape}_nanostat.txt" \\
         --threads ${task.cpus}
     """
 }

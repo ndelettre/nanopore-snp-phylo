@@ -6,7 +6,8 @@
     Compatible EPI2ME | Nextflow DSL2
 ========================================================================================
     WORKFLOW :
-       CHOPPER → NANOSTAT → KRAKEN2 → BRACKEN (identification espèce)
+       NANOSTAT (brut) → CHOPPER → NANOSTAT (filtré)
+                                 → KRAKEN2 → BRACKEN (identification espèce)
                           → FLYE → MEDAKA → QUALIMAP
                                           → QUAST
                                           → MLST
@@ -31,7 +32,11 @@ nextflow.enable.dsl = 2
 // Chaque module = un outil = un fichier .nf dans le dossier modules/.
 // ─────────────────────────────────────────────────────────────────────────────
 include { CHOPPER }      from './modules/chopper.nf'      // Filtrage qualité des reads
-include { NANOSTAT }     from './modules/nanostat.nf'     // Statistiques QC des reads
+// NANOSTAT est importé deux fois sous deux alias : la qualité se mesure avant
+// et après filtrage, sans quoi la part de lectures écartées par Chopper
+// n'apparaît nulle part (constat C3).
+include { NANOSTAT as NANOSTAT_BRUT }   from './modules/nanostat.nf'
+include { NANOSTAT as NANOSTAT_FILTRE } from './modules/nanostat.nf'
 include { KRAKEN2 }      from './modules/kraken2.nf'      // Identification taxonomique
 include { KRAKEN2_REFERENCE } from './modules/kraken2.nf' // Espèce de la référence
 include { BRACKEN }      from './modules/bracken.nf'      // Réestimation au rang espèce
@@ -178,7 +183,8 @@ workflow {
     // Chopper supprime les reads trop courts ou de mauvaise qualité.
     // NanoStat génère un rapport statistique par échantillon pour MultiQC.
     CHOPPER(ch_fastq)
-    NANOSTAT(CHOPPER.out.reads)
+    NANOSTAT_BRUT(ch_fastq, 'brut')
+    NANOSTAT_FILTRE(CHOPPER.out.reads, 'filtre')
 
     // ── Identification taxonomique ─────────────────────────────────────────────
     // Kraken2 classifie les reads contre la base PlusPF-16 pour confirmer
@@ -298,7 +304,8 @@ workflow {
     // LEÇON : .mix() fusionne plusieurs channels en un seul flux.
     // .collect() attend que tous les fichiers soient disponibles avant de
     // lancer MultiQC.
-    ch_multiqc_files = NANOSTAT.out.stats
+    ch_multiqc_files = NANOSTAT_BRUT.out.stats
+        .mix(NANOSTAT_FILTRE.out.stats)
         .mix(FLYE.out.stats)
         .mix(QUALIMAP.out.results)
         .mix(QUAST.out.results)

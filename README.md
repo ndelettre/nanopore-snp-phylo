@@ -136,7 +136,7 @@ output/                          ← Rapports visibles dans EPI2ME
 
 results/                         ← Fichiers intermédiaires
 ├── chopper/                     ← Reads filtrés
-├── nanostat/                    ← Statistiques qualité des reads
+├── nanostat/                    ← Statistiques qualité des reads, avant et après filtrage
 ├── kraken2/                     ← Rapports taxonomiques
 ├── bracken/                     ← Abondances réestimées au rang espèce
 ├── flye/                        ← Assemblages bruts
