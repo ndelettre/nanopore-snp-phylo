@@ -21,27 +21,10 @@ nextflow.enable.dsl = 2
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PARAMÈTRES DU PIPELINE
+// Ils sont déclarés dans le bloc `params { }` de nextflow.config, et non ici :
+// en syntaxe stricte, Nextflow n'expose plus aux process ceux qui sont
+// déclarés dans le script, qui y deviendraient `null` sans erreur.
 // ─────────────────────────────────────────────────────────────────────────────
-params.fastq_dir    = null          // Dossier contenant les FASTQ (obligatoire)
-params.outdir       = "output"      // Dossier de sortie des rapports HTML
-params.resultsdir   = "results"     // Dossier de sortie des fichiers intermédiaires
-params.min_length   = 1000          // Longueur minimale des reads (Chopper)
-params.min_quality  = 10            // Qualité minimale des reads Q-score (Chopper)
-params.genome_size  = "5m"          // Taille estimée du génome pour Flye (ex: 5m = 5 Mb)
-params.medaka_model = "r1041_e82_400bps_bacterial_methylation"
-                                    // Modèle Medaka : r1041 = R10.4.1 | e82 = Kit 14 | sup = SUP
-params.bootstrap    = false         // Active le calcul des valeurs de bootstrap IQ-TREE (--bootstrap)
-params.kraken_db    = "/data/databases/kraken2/kraken2_db"
-                                    // Base de données Kraken2 (PlusPF-16 recommandée)
-params.checkm2_db   = "/data/databases/CheckM2_database/uniref100.KO.1.dmnd"
-                                    // Base de données CheckM2 (fichier .dmnd)
-params.reference_fasta = null       // Optionnel : assemblage de référence (FASTA non compressé)
-params.kmer_size    = 19            // Taille des k-mers de kSNP4. NE PAS MODIFIER entre
-                                    // deux runs d'une même investigation : les distances
-                                    // SNP ne sont comparables qu'à k constant (constat R12)
-params.min_compared_fraction = 0.9  // Seuil de signalement des paires de la matrice SNP :
-                                    // une paire comparée sur moins de 90% du nombre maximal
-                                    // de positions est marquée dans le rapport (constat M1)
 
 // ─────────────────────────────────────────────────────────────────────────────
 // IMPORTS DES MODULES
