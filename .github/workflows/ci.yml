@@ -42,6 +42,11 @@ jobs:
       - name: Lint
         run: nextflow lint main.nf modules/ nextflow.config
 
+      - name: Le schéma EPI2ME annonce les vraies valeurs par défaut
+        # Rien dans Nextflow ne vérifie que nextflow_schema.json correspond à
+        # la configuration : les deux peuvent diverger sans bruit (constat R11).
+        run: python3 tests/check_schema_defaults.py
+
       - name: Résolution de la configuration des profils
         # Un profil dont la syntaxe est fautive n'échoue qu'au lancement :
         # on force sa résolution ici.

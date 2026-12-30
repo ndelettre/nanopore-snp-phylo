@@ -21,13 +21,15 @@
                 "kraken_db": {
                     "type": "string",
                     "format": "directory-path",
-                    "description": "Dossier contenant la base de données Kraken2 (PlusPF-16 recommandée, 20 GB de RAM).",
+                    "description": "Dossier contenant la base de données Kraken2 (PlusPF-16 recommandée, 20 GB de RAM). Ce chemin est celui de la station de travail : à adapter sur une autre machine.",
+                    "default": "/data/databases/kraken2/kraken2_db",
                     "fa_icon": "fas fa-database"
                 },
                 "checkm2_db": {
                     "type": "string",
                     "format": "file-path",
-                    "description": "Chemin vers la base de données CheckM2 (fichier uniref100.KO.1.dmnd).",
+                    "description": "Chemin vers la base de données CheckM2 (fichier uniref100.KO.1.dmnd). Ce chemin est celui de la station de travail : à adapter sur une autre machine.",
+                    "default": "/data/databases/CheckM2_database/uniref100.KO.1.dmnd",
                     "fa_icon": "fas fa-database"
                 },
                 "reference_fasta": {

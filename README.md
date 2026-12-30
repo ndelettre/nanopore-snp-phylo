@@ -71,6 +71,17 @@ nextflow run ndelettre/nanopore-snp-phylo \
 | `fastq_dir` | Dossier contenant les FASTQ (un fichier par barcode) | **obligatoire** |
 | `kraken_db` | Dossier de la base Kraken2 | `/data/databases/kraken2/kraken2_db` |
 | `checkm2_db` | Chemin vers le fichier `uniref100.KO.1.dmnd` | `/data/databases/CheckM2_database/uniref100.KO.1.dmnd` |
+
+> **Ces deux chemins par défaut sont ceux de la station de travail du
+> laboratoire.** Les bases pèsent plusieurs Go et ne peuvent pas accompagner le
+> dépôt : sur une autre machine, il faut les télécharger (voir plus haut) puis
+> passer leur emplacement au lancement, sans éditer la configuration.
+>
+> ```bash
+> nextflow run main.nf --fastq_dir ... \
+>     --kraken_db /chemin/vers/kraken2_db \
+>     --checkm2_db /chemin/vers/uniref100.KO.1.dmnd
+> ```
 | `outdir` | Dossier de sortie des rapports HTML | `output` |
 | `resultsdir` | Dossier de sortie des fichiers intermédiaires | `results` |
 | `reference_fasta` | Optionnel : assemblage de référence (FASTA non compressé) ajouté au MLST et à kSNP4. Le nom du fichier jusqu'au premier point devient le nom de la souche | — |
