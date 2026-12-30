@@ -101,6 +101,14 @@
                     "default": false,
                     "fa_icon": "fas fa-tree"
                 },
+                "kmer_size": {
+                    "type": "integer",
+                    "description": "Taille des k-mers de kSNP4. À garder constante entre les runs d'une même investigation : les distances SNP ne sont comparables qu'à k identique.",
+                    "default": 19,
+                    "minimum": 13,
+                    "maximum": 31,
+                    "fa_icon": "fas fa-ruler"
+                },
                 "min_compared_fraction": {
                     "type": "number",
                     "description": "Seuil de signalement des paires dans la matrice SNP : fraction du nombre maximal de positions comparées en dessous de laquelle une paire est marquée.",

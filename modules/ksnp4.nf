@@ -88,7 +88,27 @@ process KSNP4 {
     # Lancement de kSNP4
     # -in       → fichier de liste
     # -outdir   → dossier de sortie
-    # -k        → taille des k-mers (19-21 recommandé pour bactéries)
+    # -k        → taille des k-mers (params.kmer_size, 19 par défaut)
+    #
+    #             POURQUOI 19 et pourquoi ne pas le faire varier : Kchooser4,
+    #             fourni avec kSNP4, choisit k en augmentant la valeur jusqu'à
+    #             ce que >99% des k-mers du génome de longueur médiane soient
+    #             uniques en son sein. Le critère porte donc sur la taille et
+    #             le contenu en répétitions du génome, pas sur la diversité du
+    #             lot : pour des souches de la même espèce, k sort quasiment
+    #             toujours identique. 19 est la valeur usuelle pour une
+    #             bactérie de quelques Mb.
+    #
+    #             Monter k n'est pas neutre en Nanopore : kSNP exige une
+    #             correspondance exacte du k-mer sauf à sa position centrale.
+    #             Avec k=19, une erreur résiduelle de Medaka dans l'un des
+    #             9 flancs fait perdre le locus pour cette souche, et les
+    #             flancs s'allongent avec k.
+    #
+    #             Surtout, les distances SNP ne sont comparables d'un run à
+    #             l'autre qu'à k constant. Changer cette valeur en cours de
+    #             surveillance épidémiologique invalide la comparaison avec
+    #             les runs antérieurs.
     # -core     → produit la matrice des SNPs core (présents dans toutes les souches)
     # -min_frac → seuil des SNPs "majoritaires" (présents dans ≥ cette
     #             fraction des souches) ; n'affecte pas les sorties utilisées
@@ -100,7 +120,7 @@ process KSNP4 {
     kSNP4 \\
         -in genome_list.txt \\
         -outdir ksnp4_results \\
-        -k 19 \\
+        -k ${params.kmer_size} \\
         -core \\
         -min_frac 1.0 \\
         -CPU ${task.cpus}

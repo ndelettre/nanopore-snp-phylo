@@ -105,6 +105,24 @@ Modèles Medaka disponibles :
 | Paramètre | Description | Défaut |
 |-----------|-------------|--------|
 | `bootstrap` | Activer l'ultrafast bootstrap IQ-TREE (désactivé automatiquement en dessous de 4 souches) | `false` |
+| `kmer_size` | Taille des k-mers de kSNP4 (13 à 31) | `19` |
+| `min_compared_fraction` | Seuil de signalement des paires de la matrice SNP | `0.9` |
+
+> **`kmer_size` doit rester constant d'un run à l'autre.** Les distances SNP ne
+> sont comparables entre deux runs d'une même investigation qu'à k identique :
+> changer cette valeur en cours de surveillance invalide la comparaison avec
+> les runs antérieurs.
+>
+> 19 est la valeur usuelle pour une bactérie de quelques Mb. `Kchooser4`, fourni
+> avec kSNP4, retient le k pour lequel plus de 99 % des k-mers du génome de
+> longueur médiane sont uniques en son sein : le critère porte sur la taille et
+> le contenu en répétitions du génome, pas sur la diversité du lot, et sort donc
+> quasiment toujours la même valeur pour des souches d'une même espèce.
+>
+> Monter k n'est pas neutre en Nanopore : kSNP4 exige une correspondance exacte
+> du k-mer sauf à sa position centrale, et une erreur résiduelle de Medaka dans
+> l'un des flancs fait perdre le locus pour cette souche. Les flancs s'allongent
+> avec k.
 
 ## Sorties
 

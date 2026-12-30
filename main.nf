@@ -36,6 +36,9 @@ params.kraken_db    = "/data/databases/kraken2/kraken2_db"
 params.checkm2_db   = "/data/databases/CheckM2_database/uniref100.KO.1.dmnd"
                                     // Base de données CheckM2 (fichier .dmnd)
 params.reference_fasta = null       // Optionnel : assemblage de référence (FASTA non compressé)
+params.kmer_size    = 19            // Taille des k-mers de kSNP4. NE PAS MODIFIER entre
+                                    // deux runs d'une même investigation : les distances
+                                    // SNP ne sont comparables qu'à k constant (constat R12)
 params.min_compared_fraction = 0.9  // Seuil de signalement des paires de la matrice SNP :
                                     // une paire comparée sur moins de 90% du nombre maximal
                                     // de positions est marquée dans le rapport (constat M1)
